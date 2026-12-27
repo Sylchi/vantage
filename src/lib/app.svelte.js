@@ -16,6 +16,7 @@ import {
 import { getNodeDef, defaultConfig } from './nodeDefs.js';
 import { uid, parseError } from './util.js';
 import { flowBridge } from './bridge.js';
+import { wm } from './wm.svelte.js';
 
 const LS_DEMO_GRAPH = 'vantage.demo.graph.v2';
 const LS_DEMO_MOUNTS = 'vantage.demo.mounts.v2';
@@ -140,7 +141,14 @@ class AppState {
   runtime = $state({});
   selectedId = $state(null);
 
-  view = $state('graph'); // 'graph' | 'world' | 'files'
+  // The shell layout (view, inspector, sidebar) is owned by the window manager;
+  // these accessors keep the rest of the app's API unchanged.
+  get view() {
+    return wm.view;
+  }
+  set view(next) {
+    wm.setView(next);
+  }
   world = $state({ snapshot: null, source: 'demo', loading: false, error: null, loadedAt: null });
   worldFocus = $state(null);
   save = $state({ state: 'idle', at: null, error: '', commit: null });
@@ -149,8 +157,18 @@ class AppState {
   paletteOpen = $state(false);
   connectOpen = $state(false);
   mountsOpen = $state(false);
-  sidebarOpen = $state(false);
-  inspectorOpen = $state(false);
+  get sidebarOpen() {
+    return wm.wins.sidebar.open;
+  }
+  set sidebarOpen(open) {
+    wm.setOpen('sidebar', !!open);
+  }
+  get inspectorOpen() {
+    return wm.wins.inspector.open;
+  }
+  set inspectorOpen(open) {
+    wm.setOpen('inspector', !!open);
+  }
   filesTarget = $state(null);
   toasts = $state([]);
   offline = $state(false);
@@ -737,8 +755,6 @@ class AppState {
   openFileInEditor(path) {
     this.filesTarget = { path, nonce: Date.now() };
     this.view = 'files';
-    this.inspectorOpen = false;
-    this.sidebarOpen = false;
   }
 
   /** Resolve a node config path against the mount table, like the inspector does. */
@@ -758,7 +774,6 @@ class AppState {
     this.view = 'graph';
     this.selectedId = id;
     this.inspectorOpen = true;
-    this.sidebarOpen = false;
     setTimeout(() => {
       try {
         flowBridge.centerOnNode?.(id);
@@ -809,13 +824,8 @@ class AppState {
 
   // ───────────────────────────── ui ─────────────────────────────
   setView(view) {
-    this.view = view;
-    if (view !== 'graph') {
-      this.inspectorOpen = false;
-      this.sidebarOpen = false;
-    } else if (this.selectedId) {
-      this.inspectorOpen = true;
-    }
+    wm.setView(view);
+    if (view === 'graph' && this.selectedId && !wm.wins.inspector.open) wm.setOpen('inspector', true);
   }
 
   toast(message, tone = 'info', ms = 4200) {

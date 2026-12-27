@@ -5295,3 +5295,858 @@ kbd {
     font-size: 12px;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Vantage OS shell — window manager, dock, snap grid, Shiki editor, SVAR
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.workspace.os-shell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.win-layer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #070c13;
+  background-image:
+    radial-gradient(900px 520px at 50% 0%, rgba(110, 231, 208, 0.05), transparent 70%),
+    linear-gradient(rgba(110, 231, 208, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(110, 231, 208, 0.028) 1px, transparent 1px);
+  background-size: auto, 16px 16px, 16px 16px;
+  background-position: 0 0, -1px -1px, -1px -1px;
+}
+.win-layer:not(.grid-on) {
+  background-image: radial-gradient(900px 520px at 50% 0%, rgba(110, 231, 208, 0.05), transparent 70%);
+}
+.win-layer.dragging {
+  cursor: grabbing;
+}
+.win-layer.dragging .win {
+  transition: none;
+}
+
+/* ───────────────────────────── windows ───────────────────────────── */
+
+.win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.62);
+  transition: box-shadow 0.14s ease, border-color 0.14s ease;
+}
+.win.closed {
+  display: none !important;
+}
+.win.docked {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.win.zone-left.docked {
+  border-right: 1px solid var(--line);
+  background: rgba(11, 18, 27, 0.78);
+}
+.win.zone-right.docked {
+  border-left: 1px solid var(--line);
+  background: rgba(11, 18, 27, 0.86);
+  backdrop-filter: blur(10px);
+}
+.win.zone-center.docked {
+  background:
+    radial-gradient(900px 480px at 50% 0%, rgba(110, 231, 208, 0.045), transparent 70%),
+    var(--bg);
+}
+.win.zone-center.docked.overlay {
+  border-left: 1px solid var(--line);
+  border-radius: 12px 0 0 12px;
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.win.float {
+  background:
+    linear-gradient(180deg, rgba(20, 33, 49, 0.94), rgba(9, 15, 23, 0.98) 72px),
+    var(--panel);
+  border-color: rgba(148, 163, 184, 0.28);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.68),
+    0 2px 10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.win.float.active-win {
+  border-color: rgba(110, 231, 208, 0.44);
+  box-shadow:
+    0 30px 86px rgba(0, 0, 0, 0.74),
+    0 0 0 1px rgba(110, 231, 208, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.win.pinned {
+  outline: 1px solid rgba(251, 191, 36, 0.36);
+  outline-offset: -1px;
+}
+
+.win-head {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(22, 35, 52, 0.72), rgba(11, 18, 27, 0.56));
+  color: var(--text-2);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.win.docked .win-head {
+  background: rgba(9, 15, 23, 0.46);
+}
+.win-head:active,
+.win-layer.dragging .win-head {
+  cursor: grabbing;
+}
+.win-ico {
+  display: inline-flex;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.win-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.win-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+.win-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.win-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  transition: background 0.12s, color 0.12s;
+}
+.win-btn:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text);
+}
+.win-btn.is-on {
+  color: var(--amber);
+  background: rgba(251, 191, 36, 0.11);
+}
+.win-btn.win-close:hover {
+  background: rgba(251, 113, 133, 0.16);
+  color: #fecdd3;
+}
+.win-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.win-body > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* resize handles on floating windows */
+.win-resize {
+  position: absolute;
+  z-index: 60;
+  touch-action: none;
+}
+.win-resize.n {
+  top: -2px;
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.win-resize.s {
+  bottom: -2px;
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.win-resize.e {
+  right: -2px;
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.win-resize.w {
+  left: -2px;
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.win-resize.ne {
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+.win-resize.nw {
+  top: -2px;
+  left: -2px;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+.win-resize.se {
+  bottom: -2px;
+  right: -2px;
+  width: 15px;
+  height: 15px;
+  cursor: nwse-resize;
+}
+.win-resize.sw {
+  bottom: -2px;
+  left: -2px;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+/* dock preview while dragging near an edge */
+.dock-preview {
+  position: absolute;
+  z-index: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(110, 231, 208, 0.65);
+  border-radius: 12px;
+  background: rgba(110, 231, 208, 0.09);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  pointer-events: none;
+  box-shadow: inset 0 0 60px rgba(110, 231, 208, 0.08);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.dock-preview span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(6, 12, 19, 0.85);
+  border: 1px solid rgba(110, 231, 208, 0.32);
+}
+
+/* ───────────────────────────── dock bar ───────────────────────────── */
+
+.dockbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+  background:
+    linear-gradient(180deg, rgba(15, 24, 36, 0.92), rgba(8, 13, 20, 0.96)),
+    var(--panel);
+  z-index: 30;
+}
+.dock-apps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dock-apps::-webkit-scrollbar {
+  display: none;
+}
+.dock-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.dock-item:hover {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text);
+}
+.dock-item.open {
+  background: rgba(15, 24, 36, 0.8);
+  border-color: var(--line);
+  color: var(--text-2);
+}
+.dock-item.active {
+  background: var(--panel-3);
+  border-color: rgba(110, 231, 208, 0.34);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 rgba(110, 231, 208, 0.45);
+}
+.dock-ico {
+  display: inline-flex;
+  color: inherit;
+}
+.dock-item.active .dock-ico {
+  color: var(--accent);
+}
+.dock-item.pinned .dock-ico {
+  color: var(--amber);
+}
+.dock-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: transparent;
+  flex-shrink: 0;
+}
+.dock-item.open .dock-dot {
+  background: var(--accent);
+  opacity: 0.8;
+}
+.dock-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(110, 231, 208, 0.16);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1;
+}
+.dock-pin {
+  display: inline-flex;
+  color: var(--amber);
+}
+.dock-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.dock-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(15, 24, 36, 0.62);
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.dock-tool:hover {
+  background: var(--panel-3);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.dock-tool.is-on {
+  color: var(--accent);
+  border-color: rgba(110, 231, 208, 0.32);
+  background: rgba(110, 231, 208, 0.08);
+}
+
+/* ───────────────────────────── docked surfaces ───────────────────────────── */
+
+.win .sidebar,
+.win .inspector {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  transform: none;
+  box-shadow: none;
+  background: transparent;
+  backdrop-filter: none;
+  z-index: auto;
+}
+.win .sidebar.open,
+.win .inspector.open {
+  transform: none;
+}
+
+.win .inspector .insp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* chat inside its window: window chrome owns moving/resizing */
+.win .chat-panel,
+.win .chat-panel.docked {
+  z-index: auto !important;
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
+.win .chat-panel.docked {
+  bottom: auto;
+}
+.win .chat-panel .chat-head {
+  cursor: default;
+  touch-action: auto;
+  user-select: auto;
+}
+.win .chat-resize {
+  display: none;
+}
+.win-chat .win-head .win-sub {
+  display: none;
+}
+.win-chat .win-body {
+  background: linear-gradient(180deg, rgba(15, 24, 36, 0.5), rgba(8, 13, 20, 0.72));
+}
+
+/* ───────────────────────────── data window ───────────────────────────── */
+
+.data-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  background: rgba(7, 12, 19, 0.6);
+}
+.data-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(11, 18, 27, 0.72);
+}
+.data-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.data-tab:hover {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text);
+}
+.data-tab.active {
+  background: var(--panel-3);
+  border-color: rgba(110, 231, 208, 0.28);
+  color: var(--text);
+}
+.data-tab.active svg {
+  color: var(--accent);
+}
+.data-count {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--faint);
+  padding: 0 4px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.1);
+}
+.data-meta {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.data-grid-wrap {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  padding: 8px;
+}
+.data-grid-wrap > .wx-theme {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.data-grid-wrap .wx-grid {
+  height: 100%;
+}
+
+/* ───────────────────────────── SVAR Filemanager in FilesView ───────────────────────────── */
+
+.fm-pane {
+  width: clamp(330px, 36%, 420px);
+}
+.fm-host {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fm-host > .wx-theme {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  color-scheme: dark;
+}
+.fm-host .wx-filemanager {
+  max-height: 100%;
+  background: transparent;
+}
+.fm-error {
+  margin: 8px 8px 0;
+  flex-shrink: 0;
+}
+.fm-host .wx-filemanager .wx-table-header {
+  border-top: 0;
+}
+
+/* Shiki-powered editor overlay */
+.editor-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  background: rgba(6, 10, 16, 0.55);
+}
+.editor-hl {
+  position: absolute !important;
+  inset: 0;
+  z-index: 0;
+  margin: 0 !important;
+  padding: 14px 25px 14px 16px !important;
+  overflow: hidden !important;
+  pointer-events: none;
+  background: transparent !important;
+  color: #dbe7f3;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.62;
+  tab-size: 2;
+  white-space: pre;
+  border: 0;
+  border-radius: 0;
+}
+.editor-hl code {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+  tab-size: 2;
+}
+.editor-area {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: #dbe7f3;
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.62;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+.editor-area.hl {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: #dbe7f3;
+}
+.editor-area.hl::selection {
+  background: rgba(110, 231, 208, 0.26);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.hl-tag {
+  border-color: rgba(110, 231, 208, 0.3);
+  background: rgba(110, 231, 208, 0.08);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Shiki-highlighted code fences inside assistant Markdown */
+.chat-md .md-code .shiki,
+.chat-md .md-code pre.md-code-pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: transparent !important;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre;
+  border-radius: 0;
+}
+.chat-md .md-code .shiki code,
+.chat-md .md-code pre.md-code-pre code {
+  display: inline;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+/* ───────────────────────────── narrow desktops ───────────────────────────── */
+
+@media (max-width: 760px) {
+  .dock-label {
+    display: none;
+  }
+  .dock-item {
+    padding: 0 8px;
+  }
+  .dock-tool span {
+    display: none;
+  }
+  .dock-tool {
+    padding: 0 7px;
+  }
+  .dockbar {
+    padding: 0 6px;
+    height: 38px;
+  }
+  .fm-pane {
+    width: 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  .win-layer .win {
+    left: 8px !important;
+    top: 8px !important;
+    width: calc(100% - 16px) !important;
+    height: calc(100% - 16px) !important;
+    border-radius: 12px;
+  }
+  .win-layer .win:not(.active-win):not(.win-chat):not(.zone-center) {
+    display: none !important;
+  }
+  .win-layer .win.zone-center.closed {
+    display: none !important;
+  }
+  .win-layer .win-chat {
+    left: 8px !important;
+    top: auto !important;
+    bottom: 8px !important;
+    width: calc(100% - 16px) !important;
+    height: min(600px, calc(100% - 16px)) !important;
+    border-radius: 16px;
+  }
+  .win-layer .win-chat .win-head {
+    display: none;
+  }
+  .win-layer .win-chat .chat-panel.docked {
+    border-radius: 16px;
+  }
+  .win .win-sub {
+    display: none;
+  }
+  .win-head {
+    padding-right: 10px;
+  }
+  .data-meta {
+    display: none;
+  }
+  .dock-badge {
+    display: none;
+  }
+}
+
+/* ───────────────────────────── file dialog bats ───────────────────────────── */
+
+.files-view {
+  position: relative;
+}
+.fm-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 9vh 16px 24px;
+  background: rgba(3, 6, 10, 0.68);
+  backdrop-filter: blur(4px);
+}
+.fm-dialog {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background:
+    linear-gradient(180deg, rgba(110, 231, 208, 0.04), transparent 120px),
+    var(--panel);
+  box-shadow: var(--shadow-lg);
+  animation: fadeUp 0.16s ease-out;
+}
+.fm-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 2px;
+}
+.fm-dialog-head > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fm-dialog-head strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.fm-dialog-head span.mono {
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fm-dialog-ico {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  color: var(--accent);
+  background: rgba(110, 231, 208, 0.1);
+  border: 1px solid rgba(110, 231, 208, 0.24);
+}
+.fm-dialog-ico.danger {
+  color: #fecdd3;
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.28);
+}
+.fm-dialog-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.fm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 4px;
+}
+.btn.danger-solid {
+  background: linear-gradient(180deg, #fb7185, #e11d48);
+  color: #fff1f2;
+  border-color: transparent;
+  font-weight: 650;
+}
+.btn.danger-solid:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fda4af, #f43f5e);
+  border-color: transparent;
+}

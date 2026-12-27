@@ -10,6 +10,7 @@
   import { SvelteFlow, Background, BackgroundVariant } from '@xyflow/svelte';
   import { app } from './lib/app.svelte.js';
   import { chat } from './lib/chat.svelte.js';
+  import { wm, WIN_IDS } from './lib/wm.svelte.js';
   import { ctxMenu, closeContextMenu, openContextMenu } from './lib/context.svelte.js';
   import { editingItems, isTextTarget, selectedText } from './lib/ctxmenu.js';
   import { buildDefaultGraph } from './lib/defaultGraph.js';
@@ -21,21 +22,58 @@
   import Inspector from './lib/components/Inspector.svelte';
   import WorldView from './lib/components/WorldView.svelte';
   import FilesView from './lib/components/FilesView.svelte';
+  import DataView from './lib/components/DataView.svelte';
   import ConnectModal from './lib/components/ConnectModal.svelte';
   import MountsModal from './lib/components/MountsModal.svelte';
   import CommandPalette from './lib/components/CommandPalette.svelte';
   import ChatOverlay from './lib/components/ChatOverlay.svelte';
+  import ChatPanel from './lib/components/ChatPanel.svelte';
   import ContextMenu from './lib/components/ContextMenu.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
+  import DockBar from './lib/components/DockBar.svelte';
+  import Window from './lib/components/Window.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import Icon from './lib/components/Icon.svelte';
 
   let engineReady = false;
+  let layerEl = $state(null);
+  let ro = null;
+
+  // The assistant window mirrors the chat store's open/collapsed state, so the
+  // bubble, window chrome, dock button and context-menu actions all agree.
+  $effect(() => {
+    wm.syncChat(!!chat.open);
+  });
 
   onMount(() => {
-    // The Pulse panel is an overlay on narrow screens; start with the canvas clear.
-    if (window.matchMedia?.('(max-width: 1080px)').matches) app.inspectorOpen = false;
     app.boot();
+
+    const measure = () => {
+      if (layerEl) wm.setBounds(layerEl.clientWidth, layerEl.clientHeight);
+    };
+    measure();
+    // Layout can settle on the next frame (font metrics, dock bar height).
+    let raf = requestAnimationFrame(measure);
+    if (typeof ResizeObserver !== 'undefined' && layerEl) {
+      ro = new ResizeObserver(measure);
+      ro.observe(layerEl);
+    }
+    window.addEventListener('resize', measure);
+
+    // Context menus raised from inside the SVAR file manager hand their spec
+    // over as coordinates + items.
+    const onFmMenu = (e) => {
+      const d = e.detail || {};
+      openContextMenu({ clientX: d.x, clientY: d.y }, d.spec || {});
+    };
+    window.addEventListener('vantage:open-fm-menu', onFmMenu);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('vantage:open-fm-menu', onFmMenu);
+      ro?.disconnect();
+    };
   });
 
   // Whenever a graph is adopted (boot, connect, sign out, starter reload) the
@@ -80,12 +118,10 @@
 
   function onNodeClick({ node }) {
     app.select(node.id);
-    app.sidebarOpen = false;
   }
 
   function onPaneClick() {
     app.deselect();
-    app.sidebarOpen = false;
   }
 
   function onNodeDragStop() {
@@ -134,7 +170,10 @@
         if (!app.connecting) app.connectOpen = false;
         return;
       }
-      if (app.sidebarOpen) app.sidebarOpen = false;
+      if (typeof window !== 'undefined' && window.innerWidth <= 680 && wm.wins.chat.open && chat.open) {
+        chat.collapse();
+        return;
+      }
       return;
     }
     if (mod && e.key.toLowerCase() === 's' && app.view === 'graph' && !app.paletteOpen && !app.connectOpen && !app.mountsOpen) {
@@ -159,7 +198,7 @@
       return target.getAttribute('aria-label') || target.placeholder || target.tagName.toLowerCase();
     }
     const el = target.closest(
-      'button, a, [role="button"], [role="tab"], [role="menuitem"], label, [data-ctx-path], [data-ctx-node], [data-ctx-card]',
+      'button, a, [role="button"], [role="tab"], [role="menuitem"], label, [data-ctx-path], [data-ctx-node], [data-ctx-card], [data-win]',
     );
     if (el) {
       const raw =
@@ -179,6 +218,12 @@
     const regions = [
       ['.topbar', 'Top bar'],
       ['.statusbar', 'Status bar'],
+      ['.dockbar', 'Window dock'],
+      ['.win-head', 'Window bar'],
+      ['.win-chat', 'Assistant window'],
+      ['.win-inspector', 'Inspector window'],
+      ['.win-sidebar', 'World & nodes window'],
+      ['.data-view', 'Data tables'],
       ['.sidebar', 'Sidebar'],
       ['.inspector', 'Inspector'],
       ['.command-palette', 'Command palette'],
@@ -294,6 +339,7 @@
           if (opening) setTimeout(() => window.dispatchEvent(new CustomEvent('vantage:focus-chat')), 60);
         },
       },
+      { label: 'Data tables window', icon: 'table', hint: 'data', action: () => wm.open('data') },
       { label: 'Command palette…', icon: 'command', hint: modKey, action: () => (app.paletteOpen = true) },
       {
         label: 'Refresh world snapshot',
@@ -343,82 +389,108 @@
   }
 </script>
 
+{#snippet graphSurface()}
+  <div class="canvas-wrap" role="application" aria-label="Vantage flow canvas" ondragover={onDragOver} ondrop={onDrop}>
+    <SvelteFlow
+      bind:nodes={app.nodes}
+      bind:edges={app.edges}
+      {nodeTypes}
+      fitView
+      fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
+      minZoom={0.2}
+      maxZoom={1.9}
+      colorMode="dark"
+      nodesConnectable={true}
+      onbeforeconnect={onBeforeConnect}
+      onconnect={onConnect}
+      ondelete={onDelete}
+      onnodeclick={onNodeClick}
+      onpaneclick={onPaneClick}
+      onnodedragstop={onNodeDragStop}
+    >
+      <Background variant={BackgroundVariant.Dots} gap={24} size={1.3} bgColor="transparent" patternColor="#203244" />
+      <FlowBridge />
+    </SvelteFlow>
+
+    <div class="canvas-controls" aria-label="Canvas zoom controls">
+      <button class="icon-btn boxed" onclick={() => flowBridge.zoomIn?.()} title="Zoom in" aria-label="Zoom in"><Icon name="plus" size={15} /></button>
+      <button class="icon-btn boxed" onclick={() => flowBridge.zoomOut?.()} title="Zoom out" aria-label="Zoom out"><Icon name="minus" size={15} /></button>
+      <button class="icon-btn boxed" onclick={() => flowBridge.fitView?.()} title="Fit graph to screen" aria-label="Fit graph to screen"><Icon name="search" size={14} /></button>
+    </div>
+
+    <div class="canvas-hint">
+      <span><kbd>drag</kbd> from a port to wire</span>
+      <span class="dot-sep">·</span>
+      <span><kbd>click</kbd> a node to inspect</span>
+      <span class="dot-sep">·</span>
+      <span><kbd>scroll</kbd> to zoom</span>
+      <span class="dot-sep">·</span>
+      <span><kbd>drag</kbd> a title bar to float a window</span>
+    </div>
+
+    {#if !app.booting && app.nodes.length === 0}
+      <div class="canvas-empty">
+        <span class="empty-icon"><Icon name="layers" size={24} /></span>
+        <h3>The canvas is empty</h3>
+        <p>Add nodes from the palette on the left, or bring back the starter graph.</p>
+        <button class="btn accent" onclick={loadStarter}><Icon name="sparkles" size={14} /> Load starter graph</button>
+      </div>
+    {/if}
+
+    {#if app.booting}
+      <div class="canvas-loading">
+        <Icon name="loader" size={22} class="spin" />
+        <span>Opening workspace…</span>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet surface(id)}
+  {#if id === 'graph'}
+    {@render graphSurface()}
+  {:else if id === 'world'}
+    <WorldView />
+  {:else if id === 'files'}
+    <FilesView />
+  {:else if id === 'inspector'}
+    <Inspector />
+  {:else if id === 'sidebar'}
+    <Sidebar />
+  {:else if id === 'chat'}
+    <ChatPanel />
+  {:else if id === 'data'}
+    <DataView />
+  {/if}
+{/snippet}
+
 <svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} />
 
 <div class="app">
   <TopBar />
 
-  <div class="workspace">
-    {#if app.view === 'graph'}
-      <Sidebar />
-    {/if}
+  <div class="workspace os-shell">
+    <div class="win-layer" class:grid-on={wm.gridSnap} class:dragging={!!wm.dragging} bind:this={layerEl}>
+      {#each WIN_IDS as id (id)}
+        <Window {id}>
+          {@render surface(id)}
+        </Window>
+      {/each}
 
-    <main class="main" class:main-world={app.view === 'world'} class:main-files={app.view === 'files'}>
-      {#if app.view === 'graph'}
-        <div class="canvas-wrap" role="application" aria-label="Vantage flow canvas" ondragover={onDragOver} ondrop={onDrop}>
-          <SvelteFlow
-            bind:nodes={app.nodes}
-            bind:edges={app.edges}
-            {nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.18, maxZoom: 1 }}
-            minZoom={0.2}
-            maxZoom={1.9}
-            colorMode="dark"
-            nodesConnectable={true}
-            onbeforeconnect={onBeforeConnect}
-            onconnect={onConnect}
-            ondelete={onDelete}
-            onnodeclick={onNodeClick}
-            onpaneclick={onPaneClick}
-            onnodedragstop={onNodeDragStop}
-          >
-            <Background variant={BackgroundVariant.Dots} gap={24} size={1.3} bgColor="transparent" patternColor="#203244" />
-            <FlowBridge />
-          </SvelteFlow>
-
-          <div class="canvas-controls" aria-label="Canvas zoom controls">
-            <button class="icon-btn boxed" onclick={() => flowBridge.zoomIn?.()} title="Zoom in" aria-label="Zoom in"><Icon name="plus" size={15} /></button>
-            <button class="icon-btn boxed" onclick={() => flowBridge.zoomOut?.()} title="Zoom out" aria-label="Zoom out"><Icon name="minus" size={15} /></button>
-            <button class="icon-btn boxed" onclick={() => flowBridge.fitView?.()} title="Fit graph to screen" aria-label="Fit graph to screen"><Icon name="search" size={14} /></button>
-          </div>
-
-          <div class="canvas-hint">
-            <span><kbd>drag</kbd> from a port to wire</span>
-            <span class="dot-sep">·</span>
-            <span><kbd>click</kbd> a node to inspect</span>
-            <span class="dot-sep">·</span>
-            <span><kbd>scroll</kbd> to zoom</span>
-          </div>
-
-          {#if !app.booting && app.nodes.length === 0}
-            <div class="canvas-empty">
-              <span class="empty-icon"><Icon name="layers" size={24} /></span>
-              <h3>The canvas is empty</h3>
-              <p>Add nodes from the palette on the left, or bring back the starter graph.</p>
-              <button class="btn accent" onclick={loadStarter}><Icon name="sparkles" size={14} /> Load starter graph</button>
-            </div>
-          {/if}
-
-          {#if app.booting}
-            <div class="canvas-loading">
-              <Icon name="loader" size={22} class="spin" />
-              <span>Opening workspace…</span>
-            </div>
-          {/if}
+      {#if wm.dockHint}
+        {@const pr = wm.dockPreviewRect(wm.dockHint)}
+        <div
+          class="dock-preview preview-{wm.dockHint}"
+          style={`left:${pr.x}px; top:${pr.y}px; width:${pr.w}px; height:${pr.h}px`}
+          aria-hidden="true"
+        >
+          <span><Icon name={wm.dockHint === 'center' ? 'layers' : 'panelRight'} size={14} /> Drop to dock {wm.dockHint}</span>
         </div>
-      {:else if app.view === 'world'}
-        <WorldView />
-      {:else if app.view === 'files'}
-        <FilesView />
       {/if}
-    </main>
-
-    {#if app.view === 'graph'}
-      <Inspector />
-    {/if}
+    </div>
   </div>
 
+  <DockBar />
   <StatusBar />
 </div>
 

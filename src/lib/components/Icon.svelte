@@ -85,6 +85,12 @@
     stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     grip: '<circle cx="9" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="1" fill="currentColor" stroke="none"/>',
     checkCheck: '<polyline points="2.5 12.5 6.5 16.5 13 9.5"/><polyline points="10.5 12.5 14 16.5 21 9.5"/>',
+    pin: '<path d="M9 4h6l-1 5 3.5 3.5H6.5L10 9z"/><line x1="12" y1="12.5" x2="12" y2="21"/>',
+    float: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><rect x="11" y="10" width="7" height="6" rx="1" fill="currentColor" stroke="none" opacity=".55"/>',
+    dock: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><line x1="14.5" y1="5" x2="14.5" y2="19"/><line x1="17.5" y1="9" x2="17.5" y2="12"/>',
+    grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+    layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>',
+    table: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="3" y1="14.5" x2="21" y2="14.5"/><line x1="9.5" y1="4" x2="9.5" y2="20"/>',
   };
 </script>
 

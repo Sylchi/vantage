@@ -9,7 +9,10 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173"
   },
   "dependencies": {
+    "@svar-ui/svelte-filemanager": "^2.6.0",
+    "@svar-ui/svelte-grid": "^2.7.8",
     "@xyflow/svelte": "^2.1.0",
+    "shiki": "^4.8.2",
     "svelte": "^5.63.0"
   },
   "devDependencies": {

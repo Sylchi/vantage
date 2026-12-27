@@ -28,8 +28,9 @@
   }
 
   function toggleInspector() {
+    // Inspector and sidebar are independent dock-zone windows; both can stay
+    // open on wide desktops, and the inspector becomes an overlay below 1080px.
     app.inspectorOpen = !app.inspectorOpen;
-    if (app.inspectorOpen) app.sidebarOpen = false;
   }
 </script>
 
