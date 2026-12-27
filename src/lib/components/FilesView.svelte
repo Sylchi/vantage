@@ -59,6 +59,11 @@
   });
 
   // ───────────────────────────── tree ─────────────────────────────
+  function sortTreeEntries(a, b) {
+    if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  }
+
   async function loadRoot() {
     try {
       roots = await app.getFS().listDir('');
@@ -186,14 +191,22 @@
       const path = openPath;
       const value = content;
       const res = await app.getFS().writeFile(path, value, undefined);
+      const size = new TextEncoder().encode(value).length;
       original = value;
       clearDraft(path);
       meta = {
         ...meta,
         sha: res.sha || meta?.sha,
         htmlUrl: res.htmlUrl || meta?.htmlUrl,
-        size: new TextEncoder().encode(value).length,
+        size,
       };
+      const parent = path.split('/').slice(0, -1).join('/');
+      if (children[parent]) {
+        children = {
+          ...children,
+          [parent]: children[parent].map((e) => (e.path === path ? { ...e, size, sha: res.sha || e.sha } : e)),
+        };
+      }
       saveMsg = res.local ? 'Saved to the demo disk' : `Committed${res.commit ? ` ${String(res.commit).slice(0, 7)}` : ''} to ${app.workspaceRepo}`;
       app.toast(res.local ? `Saved ${path} to the demo disk` : `Committed ${path} to ${app.workspaceRepo}`, 'success', 2600);
     } catch (e) {
@@ -243,7 +256,10 @@
       content = '';
       saveMsg = '';
       const parent = path.split('/').slice(0, -1).join('/');
-      if (parent && expanded[parent]) await loadDir(parent);
+      if (parent && expanded[parent]) {
+        children = { ...children, [parent]: (children[parent] || []).filter((e) => e.path !== path) };
+        await loadDir(parent);
+      }
       app.toast(`Deleted ${path}`, 'success', 2400);
     } catch (e) {
       saveError = `Delete failed: ${e?.message || e}`;
@@ -281,10 +297,54 @@
     creating = true;
     newFileError = '';
     try {
-      await app.getFS().writeFile(path, '', undefined);
+      const res = await app.getFS().writeFile(path, '', undefined);
       newFileOpen = false;
       app.toast(`Created ${path}`, 'success', 2200);
-      await revealAndOpen(path);
+      // Switch the editor to the new (empty) file right away. Re-reading it
+      // from GitHub would leave the old document live while the request is in
+      // flight, so fast typing could land in the previous file.
+      if (openPath && openPath !== path && dirty) setDraft(openPath, content, original);
+      clearDraft(path);
+      openPath = path;
+      meta = {
+        mountName: res.mountName || 'home',
+        repo: res.repo || 'demo disk (local)',
+        local: !!res.local,
+        size: 0,
+        sha: res.sha || null,
+        htmlUrl: res.htmlUrl || null,
+        repoPath: res.repoPath || path,
+      };
+      original = '';
+      content = '';
+      saveError = '';
+      saveMsg = '';
+      openError = '';
+      deleteArmed = false;
+      // Show the new file in the tree immediately; GitHub's directory listing
+      // can lag a moment behind the commit that just created it.
+      const parentDir = path.split('/').slice(0, -1).join('/');
+      const newEntry = {
+        name: path.split('/').pop(),
+        path,
+        type: 'file',
+        size: 0,
+        sha: res.sha || null,
+        mountName: meta.mountName,
+        repo: meta.repo,
+        local: !!res.local,
+      };
+      const others = (children[parentDir] || []).filter((e) => e.path !== path);
+      children = { ...children, [parentDir]: [...others, newEntry].sort(sortTreeEntries) };
+      // Expand the folders around the new file. The parent already holds the
+      // entry we just inserted, and GitHub's directory listing can lag a
+      // moment behind the commit, so don't overwrite it with a stale read.
+      const segs = path.split('/').slice(0, -1);
+      for (let i = 1; i <= segs.length; i++) {
+        const dir = segs.slice(0, i).join('/');
+        expanded = { ...expanded, [dir]: true };
+        if (dir !== parentDir && !children[dir]) await loadDir(dir);
+      }
     } catch (e) {
       newFileError = e?.message || String(e);
     } finally {

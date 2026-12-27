@@ -85,32 +85,46 @@ node agent/collect.mjs
 # write locally and/or commit to the workspace repo (uses GITHUB_TOKEN / GH_TOKEN / `gh auth token`)
 node agent/collect.mjs --out snap.json --commit --repo your-name/vantage-home
 
-# keep refreshing every 5 minutes
-node agent/collect.mjs --commit --interval 300
+# keep refreshing every 15 minutes
+node agent/collect.mjs --commit --interval 900
 ```
+
+Every `--commit` adds a commit to the workspace repo (each snapshot is roughly 12 KB), so pick an interval that suits you — 5–15 minutes is typical. When a token is not in `GITHUB_TOKEN`/`GH_TOKEN`, the script falls back to `gh auth token`.
 
 What it reads: `iw dev` + `iw dev <if> link` + `sudo iw dev <if> scan` (Wi-Fi; `sudo -n` is tried automatically because scanning usually needs privileges), `bluetoothctl show/devices/info` plus a timed discovery scan, `ip addr`/`ip route`/`ip neigh` with a bounded ping sweep for LAN neighbours, `gstatic.com/generate_204` for latency, public-IP geolocation with fallbacks, Open-Meteo for weather, and mempool.space for Bitcoin.
 
 Useful flags: `--repo`, `--branch`, `--path` (default `world/snapshot.json`), `--out`, `--interval`, `--token`, `--no-wifi-scan`, `--no-bt-scan`, `--no-lan-scan`, `--bt-seconds`, `--quiet`, `--help`.
 
-Example systemd user unit (`~/.config/systemd/user/vantage-agent.service`):
+Example systemd **user** units (collector every 15 minutes; the service reuses your `gh` login, or add `Environment=GITHUB_TOKEN=github_pat_xxx`):
 
 ```ini
+# ~/.config/systemd/user/vantage-agent.service
 [Unit]
 Description=Vantage world collector
 After=network-online.target bluetooth.service
 
 [Service]
-ExecStart=/usr/bin/node /path/to/vantage/agent/collect.mjs --commit --repo your-name/vantage-home --interval 300
-Environment=GITHUB_TOKEN=github_pat_xxx
-Restart=on-failure
-RestartSec=20
-
-[Install]
-WantedBy=default.target
+Type=oneshot
+WorkingDirectory=/home/you/vantage
+ExecStart=/usr/bin/node /home/you/vantage/agent/collect.mjs --commit --repo your-name/vantage-home --quiet
+TimeoutStartSec=120
 ```
 
-Then `systemctl --user daemon-reload && systemctl --user enable --now vantage-agent`.
+```ini
+# ~/.config/systemd/user/vantage-agent.timer
+[Unit]
+Description=Refresh the Vantage world snapshot
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Unit=vantage-agent.service
+
+[Install]
+WantedBy=timers.target
+```
+
+Then `systemctl --user daemon-reload && systemctl --user enable --now vantage-agent.timer`.
 
 ## Run it locally
 

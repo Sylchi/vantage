@@ -175,11 +175,30 @@ export class GitHubFS {
       throw e;
     }
     if (!sha) return { path: p, deleted: false, local: false };
-    const res = await gh(this.repoPath(`/contents/${encodePath(p)}`), {
-      method: 'DELETE',
-      token: this.token,
-      body: { message: message || `vantage: delete ${p}`, sha, branch: this.branch },
-    });
+    let res;
+    try {
+      res = await gh(this.repoPath(`/contents/${encodePath(p)}`), {
+        method: 'DELETE',
+        token: this.token,
+        body: { message: message || `vantage: delete ${p}`, sha, branch: this.branch },
+      });
+    } catch (e) {
+      // The file changed since we read the sha (another save, or a brief
+      // listing lag): re-read once and retry the delete.
+      if (e instanceof GitHubError && (e.status === 409 || e.status === 422)) {
+        const cur = await gh(this.repoPath(`/contents/${encodePath(p)}?ref=${encodeURIComponent(this.branch)}`), {
+          token: this.token,
+        });
+        if (!cur?.sha) return { path: p, deleted: false, local: false };
+        res = await gh(this.repoPath(`/contents/${encodePath(p)}`), {
+          method: 'DELETE',
+          token: this.token,
+          body: { message: message || `vantage: delete ${p}`, sha: cur.sha, branch: this.branch },
+        });
+      } else {
+        throw e;
+      }
+    }
     return { path: p, deleted: true, commit: res?.commit?.sha || null, local: false };
   }
 }

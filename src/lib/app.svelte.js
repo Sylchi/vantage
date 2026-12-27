@@ -277,12 +277,14 @@ class AppState {
     ]);
 
     // Mounts: repo file → defaults, with the anchor forced to the workspace repo.
-    let mounts = mountsData && Array.isArray(mountsData.mounts) ? normalizeMounts(mountsData.mounts) : normalizeMounts(DEFAULT_MOUNTS);
-    mounts = mounts.filter((m) => m.name !== 'home' && m.name !== 'vantage');
-    if (!mountsData) {
-      const appMount = DEFAULT_MOUNTS.find((m) => m.name === 'vantage');
-      if (appMount && appMount.repo !== wsRepo) mounts.unshift({ ...appMount });
+    // A mounts.json is authoritative for every mount except /home.
+    let mounts = mountsData && Array.isArray(mountsData.mounts) ? normalizeMounts(mountsData.mounts) : null;
+    if (!mounts) {
+      mounts = normalizeMounts(DEFAULT_MOUNTS).filter((m) => m.name !== 'home');
+      // Don't mount the same repo twice when the workspace itself is the app repo.
+      mounts = mounts.filter((m) => !(m.name === 'vantage' && m.repo === wsRepo));
     }
+    mounts = mounts.filter((m) => m.name !== 'home');
     mounts.unshift({ name: 'home', repo: wsRepo, branch: wsBranch });
     // de-dup names
     const seenNames = new Set();

@@ -29,6 +29,7 @@ export async function gh(path, { method = 'GET', token, body, headers = {}, raw 
       method,
       headers: h,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      cache: 'no-store', // GitHub's contents API allows 60s HTTP caching; never reuse stale shas/content
       signal: AbortSignal.timeout(timeout),
     });
   } catch (e) {
