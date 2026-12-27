@@ -142,6 +142,7 @@ class AppState {
 
   view = $state('graph'); // 'graph' | 'world' | 'files'
   world = $state({ snapshot: null, source: 'demo', loading: false, error: null, loadedAt: null });
+  worldFocus = $state(null);
   save = $state({ state: 'idle', at: null, error: '', commit: null });
   commits = $state.raw([]);
 
@@ -738,6 +739,39 @@ class AppState {
     this.view = 'files';
     this.inspectorOpen = false;
     this.sidebarOpen = false;
+  }
+
+  /** Resolve a node config path against the mount table, like the inspector does. */
+  editorPathFor(path) {
+    const clean = String(path || '')
+      .trim()
+      .replace(/^\/+/, '');
+    if (!clean) return '';
+    const first = clean.split('/')[0];
+    if (this.mounts.some((m) => m.name === first)) return clean;
+    return `home/${clean}`;
+  }
+
+  /** Jump to a node on the graph and center it in the canvas. */
+  jumpToNode(id) {
+    if (!id || !this.nodes.some((n) => n.id === id)) return;
+    this.view = 'graph';
+    this.selectedId = id;
+    this.inspectorOpen = true;
+    this.sidebarOpen = false;
+    setTimeout(() => {
+      try {
+        flowBridge.centerOnNode?.(id);
+      } catch {
+        /* canvas may still be mounting */
+      }
+    }, 120);
+  }
+
+  /** Jump to the World view and ask it to scroll to + flash a specific card. */
+  focusWorldCard(id) {
+    this.worldFocus = { id, nonce: Date.now() };
+    this.setView('world');
   }
 
   // ───────────────────────────── mounts ─────────────────────────────

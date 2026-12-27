@@ -1,7 +1,9 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import { app } from '../app.svelte.js';
-  import { formatBytes } from '../util.js';
+  import { chat } from '../chat.svelte.js';
+  import { ctxmenu, editingItems } from '../ctxmenu.js';
+  import { copyText, formatBytes } from '../util.js';
   import Icon from './Icon.svelte';
 
   let roots = $state.raw([]);
@@ -351,6 +353,121 @@
       creating = false;
     }
   }
+
+  // ───────────────────────────── context menus ─────────────────────────────
+  function treeMenu(entry, isDir) {
+    const isOpen = !!expanded[entry.path];
+    const isMount = app.mounts.some((m) => m.name === entry.path);
+    const items = [];
+    if (isDir) {
+      items.push({
+        label: isOpen ? 'Collapse folder' : 'Expand folder',
+        icon: isOpen ? 'chevronDown' : 'folderOpen',
+        action: () => toggleDir(entry),
+      });
+    } else {
+      items.push({ label: 'Open in editor', icon: 'edit', hint: 'files', action: () => openFile(entry.path) });
+    }
+    items.push({ sep: true });
+    items.push({
+      label: `Ask assistant about this ${isDir ? 'folder' : 'file'}`,
+      icon: 'sparkles',
+      action: () => chat.askAbout(isDir ? `About the workspace folder ${entry.path}/: ` : `About the workspace file ${entry.path}: `),
+    });
+    items.push({
+      label: 'Copy path',
+      icon: 'copy',
+      action: async () => {
+        const ok = await copyText(entry.path);
+        app.toast(ok ? `Copied ${entry.path}` : 'Could not copy the path', ok ? 'success' : 'warn', 1700);
+      },
+    });
+    if (isDir) items.push({ label: 'Refresh folder', icon: 'refresh', action: () => loadDir(entry.path) });
+    if (isMount) items.push({ label: 'Manage mounts…', icon: 'hardDrive', action: () => (app.mountsOpen = true) });
+    return {
+      title: entry.name,
+      subtitle: isDir ? `${entry.path}/` : `${entry.path}${Number.isFinite(entry.size) ? ` · ${formatBytes(entry.size)}` : ''}`,
+      icon: isDir ? (isOpen ? 'folderOpen' : 'folder') : 'fileText',
+      items,
+    };
+  }
+
+  function editorMenu(e) {
+    const ta = e.currentTarget;
+    const sel = ta && ta.selectionStart !== ta.selectionEnd ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : '';
+    const items = [
+      {
+        label: saving ? 'Saving…' : dirty ? 'Save & commit' : 'Saved',
+        icon: 'save',
+        disabled: !dirty || saving || !canWrite,
+        action: () => saveFile(),
+      },
+      { sep: true },
+      ...editingItems(ta, { toast: (message, tone, ms) => app.toast(message, tone, ms) }),
+    ];
+    if (sel) {
+      items.push({
+        label: 'Ask assistant about selection',
+        icon: 'sparkles',
+        action: () => chat.askAbout(`About this selection from ${openPath}:\n> ${sel.slice(0, 600).replace(/\n/g, '\n> ')}`),
+      });
+    }
+    items.push({
+      label: 'Ask assistant about this file',
+      icon: 'sparkles',
+      action: () =>
+        chat.askAbout(
+          sel
+            ? `About ${openPath}:\n> ${sel.slice(0, 600).replace(/\n/g, '\n> ')}`
+            : `About the workspace file ${openPath}: `,
+        ),
+    });
+    if (meta?.htmlUrl) {
+      items.push({ label: 'Open on GitHub', icon: 'github', action: () => window.open(meta.htmlUrl, '_blank', 'noopener') });
+    }
+    items.push({
+      label: 'Copy file path',
+      icon: 'copy',
+      action: async () => {
+        const ok = await copyText(openPath);
+        app.toast(ok ? `Copied ${openPath}` : 'Could not copy the path', ok ? 'success' : 'warn', 1700);
+      },
+    });
+    return {
+      title: openPath || 'Editor',
+      subtitle: openPath ? `${lineCount} lines · ${content.length.toLocaleString()} chars` : 'No file open',
+      icon: 'fileText',
+      items,
+    };
+  }
+
+  function mountMenu(m) {
+    const repoText = `${m.repo}@${m.branch || 'main'}`;
+    const displayRepo = m.repo === '__demo__' ? 'demo disk (local)' : m.repo;
+    return {
+      title: `/${m.name}`,
+      subtitle: `${displayRepo}@${m.branch || 'main'}`,
+      icon: 'hardDrive',
+      items: [
+        { label: 'Manage mounts…', icon: 'layers', action: () => (app.mountsOpen = true) },
+        {
+          label: 'Copy repo',
+          icon: 'copy',
+          action: async () => {
+            const ok = await copyText(repoText);
+            app.toast(ok ? `Copied ${repoText}` : 'Could not copy', ok ? 'success' : 'warn', 1600);
+          },
+        },
+        {
+          label: 'Ask assistant about this mount',
+          icon: 'sparkles',
+          action: () => chat.askAbout(`About the mounted repo ${displayRepo}@${m.branch || 'main'} at /${m.name}: `),
+        },
+        { sep: true },
+        { label: 'Refresh tree', icon: 'refresh', disabled: refreshingTree, action: () => refreshTree() },
+      ],
+    };
+  }
 </script>
 
 {#snippet tree(entries, depth)}
@@ -367,6 +484,8 @@
         style={`padding-left:${10 + depth * 14}px`}
         onclick={() => (isDir ? toggleDir(entry) : openFile(entry.path))}
         title={isRoot ? `${entry.repo}@${entry.branch || 'main'} — mounted at /${entry.name}` : entry.path}
+        data-ctx-path={isDir ? undefined : entry.path}
+        use:ctxmenu={() => treeMenu(entry, isDir)}
       >
         {#if isDir}
           <span class="tree-chev" class:open={isOpen}><Icon name="chevronRight" size={12} /></span>
@@ -406,7 +525,7 @@
     <div class="files-mounts">
       <span class="files-title"><Icon name="fileText" size={14} /> Files</span>
       {#each app.mounts as m (m.name)}
-        <span class="mount-chip mono" title={`${m.repo === '__demo__' ? 'demo disk (local)' : m.repo}@${m.branch}`}>
+        <span class="mount-chip mono" title={`${m.repo === '__demo__' ? 'demo disk (local)' : m.repo}@${m.branch}`} use:ctxmenu={() => mountMenu(m)}>
           <strong>/{m.name}</strong> {m.repo === '__demo__' ? 'demo disk' : m.repo}
         </span>
       {/each}
@@ -467,7 +586,7 @@
     <section class="editor-pane" aria-label="Editor">
       {#if openPath && meta}
         <div class="editor-head">
-          <div class="editor-path">
+          <div class="editor-path" data-ctx-path={openPath}>
             <Icon name="fileText" size={14} />
             <span class="mono">{openPath}</span>
             {#if dirty}<span class="tag amber">unsaved</span>{/if}
@@ -529,6 +648,7 @@
           autocapitalize="off"
           wrap="off"
           aria-label={`Editing ${openPath}`}
+          use:ctxmenu={editorMenu}
         ></textarea>
 
         <div class="editor-status">

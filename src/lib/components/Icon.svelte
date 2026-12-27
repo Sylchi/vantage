@@ -80,6 +80,11 @@
     loader: '<line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="5.6" y1="5.6" x2="8.4" y2="8.4"/><line x1="15.6" y1="15.6" x2="18.4" y2="18.4"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/><line x1="5.6" y1="18.4" x2="8.4" y2="15.6"/><line x1="15.6" y1="8.4" x2="18.4" y2="5.6"/>',
     flame: '<path d="M12 22c4 0 6.5-2.8 6.5-6.4 0-2.7-1.4-4.6-3-6.4-1.3-1.5-2.5-2.8-2.7-4.7-2.2 1.2-3.6 3.3-3.6 5.6 0 .8.1 1.4.3 2-1-.5-1.7-1.5-2-2.6C6 11 5.5 13 5.5 15.2 5.5 19 8 22 12 22z"/>',
     keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9" stroke-width="2"/>',
+    message: '<path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-4.1A8.5 8.5 0 1 1 20.5 11.5z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" stroke-width="2.4"/>',
+    send: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    grip: '<circle cx="9" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="1" fill="currentColor" stroke="none"/>',
+    checkCheck: '<polyline points="2.5 12.5 6.5 16.5 13 9.5"/><polyline points="10.5 12.5 14 16.5 21 9.5"/>',
   };
 </script>
 

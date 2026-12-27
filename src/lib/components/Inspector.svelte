@@ -140,7 +140,13 @@
 
 <aside class="inspector" class:open={app.inspectorOpen} aria-label="Inspector">
   {#if node && def}
-    <div class="insp-head">
+    <div
+      class="insp-head"
+      data-ctx-node={node.id}
+      data-ctx-path={['readfile', 'write', 'repolist'].includes(node.data.kind) && node.data.config?.path
+        ? app.editorPathFor(node.data.config.path)
+        : undefined}
+    >
       <span class="insp-icon" style={`--tone:${def.tone}`}><Icon name={def.icon} size={17} /></span>
       <div class="insp-titles">
         <input

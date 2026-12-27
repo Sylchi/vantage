@@ -9,6 +9,8 @@ Live site: **https://sylchi.github.io/vantage/**
 - **Graph runtime** — 17 node kinds wired left-to-right. Sources (clock, weather, Wi-Fi, Bluetooth, internet, DNS, blockchain, GitHub repo, …) emit values; transforms reshape them; consoles log them; file nodes read and write through the GitHub Contents API. Every save is a commit.
 - **World view** — a live dashboard of the snapshot the collector agent puts in your workspace: weather and a sun arc, Wi-Fi scan with signal bars, Bluetooth devices, LAN neighbours, public IP/latency, Bitcoin height/fees/blocks, host info.
 - **Editor** — browse every mount as a tree, edit files (with unsaved drafts), create files, and save with `⌘S` / `Ctrl S`. Saving commits to the repo of the mount the file lives in.
+- **Assistant overlay** — a draggable, resizable chat panel (collapses to a floating chat-head bubble with an unread badge) backed by your own local [OpenCode](https://opencode.ai) server. It can read the workspace and run tools through OpenCode; the connection settings live in the panel's **Settings**.
+- **Context menu everywhere** — right-click files, folders, mount chips, editor text, graph nodes, palette items, sidebar tiles, World cards, the canvas, top bar, status bar — or just empty background. Each menu has an action to jump to that thing in the right editor (open the file in **Files**, inspect the node in **Graph**, focus the card in **World**) and to ask the assistant about it.
 - **Demo disk** — without a token everything runs against an in-browser sample world stored in `localStorage`, so you can explore the whole app before connecting anything.
 - **No third-party scripts, no analytics.** The only network calls are to the APIs listed below.
 
@@ -48,6 +50,8 @@ Mounts can also be managed from **Mounts** (sidebar footer or Files toolbar): re
 | **Files** | Tree of all mounts, editor with draft tracking, **New file**, delete (two clicks), `⌘S` / `Ctrl S` to save & commit. Read-only mode still lets you browse; editing needs a token. |
 | **Run flow** | Re-fires every automatic source once and lets the graph settle along its wires. |
 | **Command palette** | `⌘K` / `Ctrl K` for navigation, Run flow, fit graph, refresh world, add any node, manage mounts, account. |
+| **Assistant overlay** | Drag the header to move the panel, drag any edge/corner to resize (clamped to the viewport), or collapse it to a floating chat-head bubble. The bubble is draggable too; while collapsed, finished replies increment an unread badge. Header buttons: new chat, settings, collapse. Supports Markdown replies, streaming text, collapsible reasoning and tool calls, stop, and a scroll-to-latest button. Below 680 px it docks as a bottom sheet. |
+| **Context menu** | Right-click anything. Text fields get Cut/Copy/Paste/Select all; files, folders, mounts, editor, nodes, World cards, tiles and palette items each get their own jump + assistant + copy actions; generic areas get view jumps, chat, palette, refresh, save, mounts and account. Keyboard: arrows, Home/End, Enter, Esc. |
 | **Status bar** | Mode (demo / connected / read-only), repo+branch, autosave state, world snapshot age, node/wire counts, running/failed/healthy counts. |
 
 ### Node reference
@@ -73,6 +77,40 @@ Mounts can also be managed from **Mounts** (sidebar footer or Files toolbar): re
 | | GitHub repo | auto, 120 s | Repo metadata (stars, forks, issues, pushed_at, default branch). |
 
 `Write file` never runs unless you trigger it (or feed it from Pulse) — automatic nodes are read-only. Flow cycles are guarded by depth limits.
+
+## Assistant overlay (OpenCode)
+
+The chat panel talks directly from your browser to an [OpenCode](https://opencode.ai) server running on your own machine. Nothing goes through a Vantage backend — there isn't one.
+
+1. **Start a server with CORS for this site and a known password:**
+
+   ```bash
+   OPENCODE_SERVER_PASSWORD=pick-a-password \
+     opencode serve --port 4096 --cors https://sylchi.github.io
+   ```
+
+   If you run the site from a local dev server too, add `--cors http://localhost:5173` (or `http://127.0.0.1:4173` for preview). Using `--cors "*"` also works but is broader than needed. Without `OPENCODE_SERVER_PASSWORD`, `opencode serve` generates a password and prints it on startup; copy it from there. Use Basic auth with username `opencode` and that password (the panel does this for you).
+
+2. **Open the chat bubble** (bottom-right) and click **Settings** (sliders icon). Fill in:
+   - **Server URL** — default `http://127.0.0.1:4096`
+   - **Password** — the server password from step 1
+   - **Workspace directory** — default `/home/ken/vantage`; the directory OpenCode sessions run in
+   - **Agent** — server default or any primary agent reported by `/api/agent`
+   - **Model** — server default or any model reported by `/api/model`
+
+   Hit **Save & connect**. Changing the URL, password, directory, agent or model starts a fresh session.
+
+3. **Local Network Access prompt.** Chrome/Chromium treats a request from an HTTPS page (`https://sylchi.github.io`) to `127.0.0.1` as a private/local network request. The first time, the browser asks for permission — allow it. If you dismissed the prompt, the panel reports the connection error; click **Retry** (a click counts as a user gesture) or reload and allow. In headless/Playwright Chromium you can pre-grant it with `context.grantPermissions(['local-network-access'], { origin: 'https://sylchi.github.io' })`.
+
+4. **Use it.** Type in the composer; **Enter** sends, **Shift+Enter** adds a newline. The panel polls the session for replies and renders Markdown, code blocks with a copy button, collapsible reasoning and tool-call cards (input/output/error). While the assistant is busy a **Stop** button interrupts it. **New chat** (`+`) starts a fresh session.
+
+Settings, panel geometry, bubble position, open/collapsed state and the current session id are saved in `localStorage` (`vantage.chat.v2`). The server password is stored there in plain text — it is your local machine's server password, so use one you don't reuse elsewhere.
+
+**Troubleshooting**
+- *Password rejected* — check the server password; the port must match.
+- *Couldn't reach OpenCode* — is `opencode serve` still running? Does its `--cors` allow this exact origin (scheme + host + port)? Does the directory passed to sessions exist?
+- *Chrome blocks the request* — allow Local Network Access for the site, or run a tiny local CORS proxy with `Access-Control-Allow-Private-Network: true` and point **Server URL** at the proxy.
+- Context menus that mention the assistant show **Ask assistant about this**, which opens the panel, pre-fills the composer with context (file path, selected text, node, card, tile) and focuses it.
 
 ## World collector (`agent/collect.mjs`)
 
@@ -140,7 +178,7 @@ Deployment is automatic: every push to `main` runs `.github/workflows/deploy.yml
 ## Security, privacy and other fine print
 
 - **Token storage.** The token lives in a cookie (`vantage_token`, `Secure`, `SameSite=Lax`, 365 days) so a reload keeps you connected. JavaScript on this origin can read it, and anything injected into the page could exfiltrate it. Use a **fine-grained token limited to the repos you mount** and revoke it when done. There is no OAuth app and no backend: the token is only ever sent to `api.github.com` (and never to the data APIs).
-- **Nothing else is sent anywhere.** Requests go to `api.github.com` (Contents API), Open-Meteo, mempool.space, Cloudflare DoH, gstatic, and the public-IP providers (ipwho.is, geojs.io, ipinfo.io, ipify.org). Optional browser geolocation is requested only when you turn on *Use precise location* on the Weather node.
+- **Nothing else is sent anywhere by Vantage.** Requests go to `api.github.com` (Contents API), Open-Meteo, mempool.space, Cloudflare DoH, gstatic, and the public-IP providers (ipwho.is, geojs.io, ipinfo.io, ipify.org). Optional browser geolocation is requested only when you turn on *Use precise location* on the Weather node. If you connect the assistant overlay, the prompts you send (and whatever context you attach to them) go to the OpenCode server URL you configured, which may in turn send them to the model provider configured in OpenCode.
 - **Public workspace caution.** `world/snapshot.json` contains real SSIDs/BSSIDs, Bluetooth device addresses, LAN neighbour MAC/IPs and public IP. Keep your workspace repo **private** if that matters to you; a public workspace exposes all of it. The demo disk data is synthetic.
 - **Demo mode** stores files, graph and mounts in `localStorage` only; clearing site data resets it.
 - **Read-only mode.** If the workspace is public and no token is connected, the graph, world and files still load; mounts apply for the session only and saving asks you to connect.
@@ -161,11 +199,17 @@ src/
     nodeDefs.js           17 node definitions (fields, run, preview, detail)
     defaultGraph.js       starter graph
     fs.js                 GitHubFS / DemoFS / VirtualFS (multi-mount)
+    opencode.js           OpenCode HTTP client, auth, message mapping, turn completion
+    chat.svelte.js        assistant overlay state: settings, session, polling, unread
+    markdown.js           safe escape-first Markdown renderer (code blocks, tables, …)
+    context.svelte.js     shared context-menu state (open/close)
+    ctxmenu.js            `use:ctxmenu` action + clipboard/text-editing helpers
     github.js, cookies.js, config.js, util.js, solar.js, bridge.js
     demoWorld.js          synthetic starter files + sample snapshot
     components/           TopBar, Sidebar, LoomNode, FlowBridge, Inspector, WorldView,
                           SunArc, FilesView, ConnectModal, MountsModal,
-                          CommandPalette, StatusBar, Toasts, Icon
+                          CommandPalette, ChatOverlay, ContextMenu, StatusBar,
+                          Toasts, Icon
 agent/
   collect.mjs             world collector (zero dependencies)
 .github/workflows/deploy.yml

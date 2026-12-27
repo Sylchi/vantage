@@ -9,8 +9,11 @@
   import { onMount, untrack } from 'svelte';
   import { SvelteFlow, Background, BackgroundVariant } from '@xyflow/svelte';
   import { app } from './lib/app.svelte.js';
+  import { chat } from './lib/chat.svelte.js';
+  import { ctxMenu, closeContextMenu, openContextMenu } from './lib/context.svelte.js';
+  import { editingItems, isTextTarget, selectedText } from './lib/ctxmenu.js';
   import { buildDefaultGraph } from './lib/defaultGraph.js';
-  import { onGraphReload, start, triggerAfterConnect } from './lib/engine.js';
+  import { onGraphReload, rerunKinds, start, triggerAfterConnect } from './lib/engine.js';
   import { flowBridge } from './lib/bridge.js';
   import TopBar from './lib/components/TopBar.svelte';
   import FlowBridge from './lib/components/FlowBridge.svelte';
@@ -21,6 +24,8 @@
   import ConnectModal from './lib/components/ConnectModal.svelte';
   import MountsModal from './lib/components/MountsModal.svelte';
   import CommandPalette from './lib/components/CommandPalette.svelte';
+  import ChatOverlay from './lib/components/ChatOverlay.svelte';
+  import ContextMenu from './lib/components/ContextMenu.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import Icon from './lib/components/Icon.svelte';
@@ -113,6 +118,10 @@
       return;
     }
     if (e.key === 'Escape') {
+      if (ctxMenu.open) {
+        closeContextMenu();
+        return;
+      }
       if (app.paletteOpen) {
         app.paletteOpen = false;
         return;
@@ -139,9 +148,202 @@
     app.scheduleSave();
     app.toast('Starter graph loaded', 'success', 2000);
   }
+
+  // ───────────────────────────── global context menu ─────────────────────────────
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  const modKey = isMac ? '⌘ K' : 'Ctrl K';
+
+  function elementSummary(target) {
+    if (!(target instanceof Element)) return '';
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      return target.getAttribute('aria-label') || target.placeholder || target.tagName.toLowerCase();
+    }
+    const el = target.closest(
+      'button, a, [role="button"], [role="tab"], [role="menuitem"], label, [data-ctx-path], [data-ctx-node], [data-ctx-card]',
+    );
+    if (el) {
+      const raw =
+        el.getAttribute('aria-label') ||
+        el.getAttribute('data-ctx-path') ||
+        el.getAttribute('title') ||
+        el.textContent ||
+        '';
+      const clean = raw.replace(/\s+/g, ' ').trim();
+      if (clean) return clean.length > 64 ? `${clean.slice(0, 63)}…` : clean;
+    }
+    const cls = typeof target.className === 'string' ? target.className.split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
+    return cls || target.tagName.toLowerCase();
+  }
+
+  function regionLabel(target) {
+    const regions = [
+      ['.topbar', 'Top bar'],
+      ['.statusbar', 'Status bar'],
+      ['.sidebar', 'Sidebar'],
+      ['.inspector', 'Inspector'],
+      ['.command-palette', 'Command palette'],
+      ['.modal-backdrop', 'Dialog'],
+      ['.canvas-wrap', 'Graph canvas'],
+      ['.world-view', 'World view'],
+      ['.files-view', 'Files view'],
+    ];
+    for (const [sel, label] of regions) {
+      if (target.closest(sel)) return label;
+    }
+    return '';
+  }
+
+  function menuSubtitle(target) {
+    if (!(target instanceof Element)) return '';
+    const region = regionLabel(target);
+    const summary = elementSummary(target);
+    const pane = target.closest('.svelte-flow__pane, .react-flow__pane');
+    if (pane && region) return region;
+    if (region && summary) {
+      const first = summary.split(/[.\s]/)[0].toLowerCase();
+      if (region.toLowerCase().includes(first) || summary.toLowerCase().includes(region.split(' ')[0].toLowerCase())) return region;
+      return `${region} · ${summary}`;
+    }
+    return summary || region;
+  }
+
+  function askAboutTarget(target) {
+    if (!(target instanceof Element)) {
+      chat.askAbout('');
+      return;
+    }
+    const path = target.closest('[data-ctx-path]')?.getAttribute('data-ctx-path');
+    if (path) {
+      chat.askAbout(`About the workspace file ${path}: `);
+      return;
+    }
+    const nodeId = target.closest('[data-ctx-node]')?.getAttribute('data-ctx-node');
+    const node = nodeId ? app.nodes.find((n) => n.id === nodeId) : null;
+    if (node) {
+      chat.askAbout(`About the "${node.data?.label || node.data?.kind}" (${node.data?.kind}) node: `);
+      return;
+    }
+    const card = target.closest('[data-ctx-card]')?.getAttribute('data-ctx-card');
+    if (card) {
+      chat.askAbout(`About the ${card} card in the world snapshot: `);
+      return;
+    }
+    const field = target.closest('textarea, input, [contenteditable="true"], [contenteditable=""]');
+    const sel = field ? selectedText(field) : String(window.getSelection?.() || '');
+    if (sel && sel.trim()) {
+      chat.askAbout(`About this selection:\n> ${sel.trim().slice(0, 600).replace(/\n/g, '\n> ')}`);
+      return;
+    }
+    const summary = elementSummary(target);
+    chat.askAbout(summary ? `About "${summary.slice(0, 80)}": ` : '');
+  }
+
+  function genericMenuItems(target) {
+    const items = [];
+    const field = target?.closest?.('textarea, input, [contenteditable="true"], [contenteditable=""]');
+    if (field && isTextTarget(field)) {
+      items.push(...editingItems(field, { toast: (m, t, ms) => app.toast(m, t, ms) }));
+      items.push({ sep: true });
+    }
+    const path = target?.closest?.('[data-ctx-path]')?.getAttribute('data-ctx-path');
+    if (path) {
+      items.push({ label: `Open ${path} in editor`, icon: 'edit', hint: 'files', action: () => app.openFileInEditor(path) });
+    }
+    const nodeId = target?.closest?.('[data-ctx-node]')?.getAttribute('data-ctx-node');
+    const node = nodeId ? app.nodes.find((n) => n.id === nodeId) : null;
+    if (node) {
+      items.push({ label: 'Inspect node in editor', icon: 'edit', hint: 'graph', action: () => app.jumpToNode(node.id) });
+    }
+    const cardId = target?.closest?.('[data-ctx-card]')?.getAttribute('data-ctx-card');
+    if (cardId) {
+      items.push({ label: 'Jump to World card', icon: 'mapPin', hint: 'world', action: () => app.focusWorldCard(cardId) });
+    }
+    if (items.length) items.push({ sep: true });
+
+    items.push(
+      {
+        label: 'Open Files editor',
+        icon: 'fileText',
+        hint: app.view === 'files' ? 'current' : '',
+        disabled: app.view === 'files' && !path,
+        action: () => app.setView('files'),
+      },
+      {
+        label: 'Open World view',
+        icon: 'globe',
+        hint: app.view === 'world' ? 'current' : '',
+        disabled: app.view === 'world' && !cardId,
+        action: () => app.setView('world'),
+      },
+      {
+        label: 'Open Graph canvas',
+        icon: 'layers',
+        hint: app.view === 'graph' ? 'current' : '',
+        disabled: app.view === 'graph' && !node,
+        action: () => app.setView('graph'),
+      },
+      { sep: true },
+      { label: 'Ask assistant about this', icon: 'sparkles', hint: 'chat', action: () => askAboutTarget(target) },
+      {
+        label: chat.open ? 'Collapse assistant' : 'Open assistant',
+        icon: 'message',
+        hint: 'chat',
+        action: () => {
+          const opening = !chat.open;
+          chat.toggle();
+          if (opening) setTimeout(() => window.dispatchEvent(new CustomEvent('vantage:focus-chat')), 60);
+        },
+      },
+      { label: 'Command palette…', icon: 'command', hint: modKey, action: () => (app.paletteOpen = true) },
+      {
+        label: 'Refresh world snapshot',
+        icon: 'refresh',
+        disabled: !!app.world.loading,
+        action: async () => {
+          const ok = await app.refreshWorld();
+          if (ok) rerunKinds(['wifi', 'bluetooth', 'lan']);
+        },
+      },
+    );
+    if (app.view === 'graph') {
+      items.push({
+        label: 'Save graph now',
+        icon: 'save',
+        hint: 'graph',
+        disabled: !app.canWrite,
+        action: () => app.saveNow(),
+      });
+    }
+    items.push(
+      { sep: true },
+      { label: 'Manage mounts…', icon: 'hardDrive', action: () => (app.mountsOpen = true) },
+      {
+        label: app.authed ? 'Account & workspace…' : 'Connect workspace…',
+        icon: 'github',
+        action: () => {
+          app.connectError = '';
+          app.connectOpen = true;
+        },
+      },
+    );
+    return items;
+  }
+
+  function onContextMenu(e) {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    if (ctxMenu.open) closeContextMenu();
+    const target = e.target instanceof Element ? e.target : null;
+    openContextMenu(e, {
+      title: 'Vantage',
+      subtitle: target ? menuSubtitle(target) : '',
+      icon: 'layers',
+      items: genericMenuItems(target),
+    });
+  }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} />
 
 <div class="app">
   <TopBar />
@@ -220,6 +422,8 @@
   <StatusBar />
 </div>
 
+<ChatOverlay />
+<ContextMenu />
 <ConnectModal />
 <MountsModal />
 <CommandPalette />

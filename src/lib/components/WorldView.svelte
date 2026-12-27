@@ -1,16 +1,48 @@
 <script>
   import { app } from '../app.svelte.js';
+  import { chat } from '../chat.svelte.js';
+  import { ctxmenu } from '../ctxmenu.js';
+  import { SNAPSHOT_PATH, WORKSPACE } from '../config.js';
+  import { getNodeDef } from '../nodeDefs.js';
   import { rerunKinds } from '../engine.js';
-  import { duration, fmtNumber, formatBytes, signalPct, timeAgo, weatherGlyph } from '../util.js';
+  import { copyText, duration, fmtNumber, formatBytes, signalPct, timeAgo, weatherGlyph } from '../util.js';
   import Icon from './Icon.svelte';
   import SunArc from './SunArc.svelte';
 
   let now = $state(Date.now());
   let refreshing = $state(false);
+  let focusId = $state(null);
+  let focusTimer = null;
+  const SNAPSHOT_FILE = `${WORKSPACE.name}/${SNAPSHOT_PATH}`;
+  const CARD_KIND = {
+    weather: 'weather',
+    internet: 'internet',
+    btc: 'blockchain',
+    wifi: 'wifi',
+    bluetooth: 'bluetooth',
+    lan: 'lan',
+    host: 'device',
+  };
 
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
     return () => clearInterval(t);
+  });
+
+  // Jump-to-card requests from the context menu (also works when arriving from another view).
+  $effect(() => {
+    const target = app.worldFocus;
+    if (!target) return;
+    focusId = target.id;
+    clearTimeout(focusTimer);
+    const scrollTimer = setTimeout(() => {
+      document.getElementById(`world-card-${target.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 90);
+    focusTimer = setTimeout(() => (focusId = null), 2400);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(focusTimer);
+    };
   });
 
   const snap = $derived(app.world.snapshot);
@@ -73,6 +105,50 @@
     if (ok) rerunKinds(['wifi', 'bluetooth', 'lan']);
     refreshing = false;
   }
+
+  function cardMenu(id, title, icon) {
+    const kind = CARD_KIND[id] || id;
+    const def = getNodeDef(kind);
+    const node = app.nodes.find((n) => n.data?.kind === kind) || null;
+    const items = [{ label: 'Jump to this card in World', icon: 'mapPin', hint: 'world', action: () => app.focusWorldCard(id) }];
+    if (node) {
+      const label = node.data?.label || def?.title || kind;
+      items.push({
+        label: `Inspect "${label}" node in editor`,
+        icon: 'edit',
+        hint: 'graph',
+        action: () => app.jumpToNode(node.id),
+      });
+    } else if (def) {
+      items.push({
+        label: `Add ${def.title} node to graph`,
+        icon: 'plus',
+        hint: kind,
+        action: () => app.addNode(kind),
+      });
+    }
+    items.push(...(app.mode === 'demo'
+      ? [{ label: 'Open Files view', icon: 'fileText', hint: 'demo disk', action: () => app.setView('files') }]
+      : [{ label: 'Open snapshot in editor', icon: 'fileText', hint: SNAPSHOT_FILE, action: () => app.openFileInEditor(SNAPSHOT_FILE) }]));
+    items.push(
+      { sep: true },
+      {
+        label: 'Ask assistant about this card',
+        icon: 'sparkles',
+        action: () => chat.askAbout(`About the ${title} card in the world snapshot: `),
+      },
+      {
+        label: 'Copy snapshot path',
+        icon: 'copy',
+        action: async () => {
+          const ok = await copyText(SNAPSHOT_FILE);
+          app.toast(ok ? `Copied ${SNAPSHOT_FILE}` : 'Could not copy the path', ok ? 'success' : 'warn', 1600);
+        },
+      },
+      { label: 'Refresh snapshot', icon: 'refresh', disabled: refreshing, action: () => refresh() },
+    );
+    return { title, subtitle: `World card · ${kind}`, icon, items };
+  }
 </script>
 
 <div class="view-scroll world-view">
@@ -129,7 +205,14 @@
 
     <div class="world-grid">
       <!-- ───────────── Weather & sky ───────────── -->
-      <section class="card weather-card" style="--tone:#fbbf24">
+      <section
+        class="card weather-card"
+        class:ctx-focus={focusId === 'weather'}
+        id="world-card-weather"
+        style="--tone:#fbbf24"
+        data-ctx-card="weather"
+        use:ctxmenu={() => cardMenu('weather', 'Weather & sky', 'cloudSun')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="cloudSun" size={15} /></span> Weather & sky</div>
           {#if weather?.place}<span class="card-meta"><Icon name="mapPin" size={12} /> {weather.place}</span>{/if}
@@ -193,7 +276,14 @@
       </section>
 
       <!-- ───────────── Internet ───────────── -->
-      <section class="card net-card" style="--tone:#8ab4ff">
+      <section
+        class="card net-card"
+        class:ctx-focus={focusId === 'internet'}
+        id="world-card-internet"
+        style="--tone:#8ab4ff"
+        data-ctx-card="internet"
+        use:ctxmenu={() => cardMenu('internet', 'Internet', 'globe')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="globe" size={15} /></span> Internet</div>
           {#if net}
@@ -239,7 +329,14 @@
       </section>
 
       <!-- ───────────── Bitcoin ───────────── -->
-      <section class="card btc-card" style="--tone:#fbbf24">
+      <section
+        class="card btc-card"
+        class:ctx-focus={focusId === 'btc'}
+        id="world-card-btc"
+        style="--tone:#fbbf24"
+        data-ctx-card="btc"
+        use:ctxmenu={() => cardMenu('btc', 'Bitcoin', 'bitcoin')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="bitcoin" size={15} /></span> Bitcoin</div>
           {#if btc}<span class="card-meta"><span class="live-dot"></span>mempool.space</span>{/if}
@@ -295,7 +392,14 @@
       </section>
 
       <!-- ───────────── Wi-Fi ───────────── -->
-      <section class="card wifi-card" style="--tone:#6ee7d0">
+      <section
+        class="card wifi-card"
+        class:ctx-focus={focusId === 'wifi'}
+        id="world-card-wifi"
+        style="--tone:#6ee7d0"
+        data-ctx-card="wifi"
+        use:ctxmenu={() => cardMenu('wifi', 'Wi-Fi', 'wifi')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="wifi" size={15} /></span> Wi-Fi</div>
           <span class="card-meta">
@@ -353,7 +457,14 @@
       </section>
 
       <!-- ───────────── Bluetooth ───────────── -->
-      <section class="card bt-card" style="--tone:#7dd3fc">
+      <section
+        class="card bt-card"
+        class:ctx-focus={focusId === 'bluetooth'}
+        id="world-card-bluetooth"
+        style="--tone:#7dd3fc"
+        data-ctx-card="bluetooth"
+        use:ctxmenu={() => cardMenu('bluetooth', 'Bluetooth', 'bluetooth')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="bluetooth" size={15} /></span> Bluetooth</div>
           {#if bt}
@@ -389,7 +500,14 @@
       </section>
 
       <!-- ───────────── LAN ───────────── -->
-      <section class="card lan-card" style="--tone:#6ee7d0">
+      <section
+        class="card lan-card"
+        class:ctx-focus={focusId === 'lan'}
+        id="world-card-lan"
+        style="--tone:#6ee7d0"
+        data-ctx-card="lan"
+        use:ctxmenu={() => cardMenu('lan', 'LAN neighbours', 'lan')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="lan" size={15} /></span> LAN neighbours</div>
           <span class="card-meta">
@@ -444,7 +562,14 @@
       </section>
 
       <!-- ───────────── Host ───────────── -->
-      <section class="card host-card" style="--tone:#94a3b8">
+      <section
+        class="card host-card"
+        class:ctx-focus={focusId === 'host'}
+        id="world-card-host"
+        style="--tone:#94a3b8"
+        data-ctx-card="host"
+        use:ctxmenu={() => cardMenu('host', 'Collector host', 'cpu')}
+      >
         <header class="card-head">
           <div class="card-title"><span class="card-ico"><Icon name="cpu" size={15} /></span> Collector host</div>
           <span class="card-meta">{snap.agent?.version ? `agent ${snap.agent.version}` : ''}</span>

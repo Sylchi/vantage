@@ -1,8 +1,11 @@
 <script>
   import { app } from '../app.svelte.js';
+  import { chat } from '../chat.svelte.js';
+  import { ctxmenu } from '../ctxmenu.js';
+  import { SNAPSHOT_PATH, WORKSPACE } from '../config.js';
   import { GROUPS, NODE_LIST } from '../nodeDefs.js';
   import { rerunKinds } from '../engine.js';
-  import { fmtNumber, timeAgo } from '../util.js';
+  import { copyText, fmtNumber, timeAgo } from '../util.js';
   import Icon from './Icon.svelte';
 
   let collapsed = $state({});
@@ -18,6 +21,7 @@
     return [
       {
         view: 'world',
+        card: 'weather',
         icon: 'cloudSun',
         tone: '#fbbf24',
         label: 'Weather',
@@ -26,6 +30,7 @@
       },
       {
         view: 'world',
+        card: 'wifi',
         icon: 'wifi',
         tone: '#6ee7d0',
         label: 'Wi-Fi',
@@ -34,6 +39,7 @@
       },
       {
         view: 'world',
+        card: 'bluetooth',
         icon: 'bluetooth',
         tone: '#7dd3fc',
         label: 'Bluetooth',
@@ -42,6 +48,7 @@
       },
       {
         view: 'world',
+        card: 'internet',
         icon: 'globe',
         tone: '#8ab4ff',
         label: 'Internet',
@@ -50,6 +57,7 @@
       },
       {
         view: 'world',
+        card: 'btc',
         icon: 'bitcoin',
         tone: '#fbbf24',
         label: 'Bitcoin',
@@ -58,6 +66,7 @@
       },
       {
         view: 'world',
+        card: 'host',
         icon: 'cpu',
         tone: '#94a3b8',
         label: 'Snapshot',
@@ -87,6 +96,54 @@
     if (ok) rerunKinds(['wifi', 'bluetooth', 'lan']);
     refreshing = false;
   }
+
+  const SNAPSHOT_FILE = `${WORKSPACE.name}/${SNAPSHOT_PATH}`;
+
+  function tileMenu(tile) {
+    return {
+      title: tile.label,
+      subtitle: `${tile.value} · ${tile.sub}`,
+      icon: tile.icon,
+      items: [
+        { label: 'Open World view', icon: 'globe', action: () => app.setView('world') },
+        { label: 'Jump to World card', icon: 'mapPin', hint: 'world editor', action: () => app.focusWorldCard(tile.card) },
+        ...(app.mode === 'demo'
+          ? [{ label: 'Open Files view', icon: 'fileText', hint: 'demo disk', action: () => app.setView('files') }]
+          : [{ label: 'Open snapshot in editor', icon: 'fileText', hint: SNAPSHOT_FILE, action: () => app.openFileInEditor(SNAPSHOT_FILE) }]),
+        { sep: true },
+        { label: 'Refresh world snapshot', icon: 'refresh', disabled: refreshing, action: () => refreshWorld() },
+        { label: 'Ask assistant about this', icon: 'sparkles', action: () => chat.askAbout(`About the ${tile.label} tile in the world snapshot (${tile.value}${tile.sub ? ` · ${tile.sub}` : ''}): `) },
+        {
+          label: 'Copy value',
+          icon: 'copy',
+          action: async () => {
+            const ok = await copyText(tile.value);
+            app.toast(ok ? 'Copied tile value' : 'Could not copy value', ok ? 'success' : 'warn', 1600);
+          },
+        },
+      ],
+    };
+  }
+
+  function paletteMenu(def) {
+    return {
+      title: def.title,
+      subtitle: def.blurb,
+      icon: def.icon,
+      items: [
+        { label: 'Add to graph & inspect', icon: 'plus', hint: def.kind, action: () => add(def.kind) },
+        { label: 'Ask assistant what it does', icon: 'sparkles', action: () => chat.askAbout(`Explain the "${def.title}" (${def.kind}) node in Vantage and when I'd use it.`) },
+        {
+          label: 'Copy node kind',
+          icon: 'copy',
+          action: async () => {
+            const ok = await copyText(def.kind);
+            app.toast(ok ? `Copied kind "${def.kind}"` : 'Could not copy kind', ok ? 'success' : 'warn', 1600);
+          },
+        },
+      ],
+    };
+  }
 </script>
 
 <aside class="sidebar" class:open={app.sidebarOpen} aria-label="World and node palette">
@@ -100,7 +157,7 @@
       </div>
       <div class="tile-grid">
         {#each tiles as tile}
-          <button class="tile" onclick={() => app.setView(tile.view)} title={tile.sub} style={`--tone:${tile.tone}`}>
+          <button class="tile" onclick={() => app.setView(tile.view)} title={tile.sub} style={`--tone:${tile.tone}`} use:ctxmenu={() => tileMenu(tile)}>
             <span class="tile-icon"><Icon name={tile.icon} size={14} /></span>
             <span class="tile-label">{tile.label}</span>
             <span class="tile-value">{tile.value}</span>
@@ -143,6 +200,7 @@
                   ondragstart={(e) => onDragStart(e, def.kind)}
                   onclick={() => add(def.kind)}
                   title={`${def.blurb} — click to add, or drag onto the canvas`}
+                  use:ctxmenu={() => paletteMenu(def)}
                 >
                   <span class="palette-icon" style={`--tone:${def.tone}`}><Icon name={def.icon} size={14} /></span>
                   <span class="palette-text">

@@ -1,9 +1,11 @@
 <script>
   import { Handle, Position } from '@xyflow/svelte';
   import { app } from '../app.svelte.js';
+  import { chat } from '../chat.svelte.js';
+  import { ctxmenu } from '../ctxmenu.js';
   import { getNodeDef } from '../nodeDefs.js';
   import { runNode } from '../engine.js';
-  import { timeAgo } from '../util.js';
+  import { copyText, timeAgo } from '../util.js';
   import Icon from './Icon.svelte';
 
   let { id, data, selected = false } = $props();
@@ -47,6 +49,48 @@
     e?.stopPropagation?.();
     await runNode(id);
   }
+
+  function nodeMenu() {
+    const label = data?.label || def?.title || 'Node';
+    const configPath = data?.config?.path ? app.editorPathFor(data.config.path) : '';
+    const items = [
+      { label: 'Inspect node in editor', icon: 'edit', hint: 'jump to it', action: () => app.jumpToNode(id) },
+      { label: 'Run node now', icon: 'play', disabled: busy, action: () => runNode(id) },
+    ];
+    if (configPath) {
+      items.push({
+        label: 'Open path in editor',
+        icon: 'fileText',
+        hint: configPath,
+        action: () => app.openFileInEditor(configPath),
+      });
+    }
+    items.push(
+      { sep: true },
+      { label: 'Duplicate node', icon: 'copy', action: () => app.duplicateNode(id) },
+      {
+        label: 'Copy node id',
+        icon: 'copy',
+        action: async () => {
+          const ok = await copyText(id);
+          app.toast(ok ? `Copied ${id}` : 'Could not copy the node id', ok ? 'success' : 'warn', 1800);
+        },
+      },
+      {
+        label: 'Ask assistant about this node',
+        icon: 'sparkles',
+        action: () => chat.askAbout(`About the "${label}" (${data?.kind}) node: `),
+      },
+      { sep: true },
+      { label: 'Delete node', icon: 'trash', danger: true, action: () => app.deleteNode(id) },
+    );
+    return {
+      title: label,
+      subtitle: `${def?.title || data?.kind || 'node'} · ${id}`,
+      icon: def?.icon || 'info',
+      items,
+    };
+  }
 </script>
 
 <div
@@ -55,6 +99,8 @@
   class:errored={status === 'error'}
   class:running={busy}
   style={`--tone:${tone}`}
+  data-ctx-node={id}
+  use:ctxmenu={nodeMenu}
 >
   <Handle type="target" position={Position.Left} id="in" class="loom-handle" />
   <Handle type="source" position={Position.Right} id="out" class="loom-handle" />
